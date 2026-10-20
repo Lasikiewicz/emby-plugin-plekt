@@ -94,10 +94,11 @@ public sealed class PlektEntryPoint : IServerEntryPoint
             // Progress repeats every few seconds per session, so it is throttled. Start, pause,
             // unpause and stop are always sent, so Plekt sees every state change.
             var key = ProgressThrottle.Key(e.PlaySessionId ?? session?.Id, itemId, PlektPayloadBuilder.UserId(user));
-            if (PlektPayloadBuilder.IsThrottledProgress(eventName) && !_throttle.ShouldSend(key, DateTimeOffset.UtcNow)) continue;
+            var userEvent = PlektPayloadBuilder.ResolvePauseState(eventName, key, _throttle);
+            if (PlektPayloadBuilder.IsThrottledProgress(userEvent) && !_throttle.ShouldSend(key, DateTimeOffset.UtcNow)) continue;
             if (kind == PlaybackEventKind.Stop) _throttle.Forget(key);
 
-            _sender.Enqueue(PlektPayloadBuilder.BuildPlayback(eventName, e.Item, series, user, playback, DateTimeOffset.UtcNow));
+            _sender.Enqueue(PlektPayloadBuilder.BuildPlayback(userEvent, e.Item, series, user, playback, DateTimeOffset.UtcNow));
         }
     }
 

@@ -102,6 +102,29 @@ public static class PlektPayloadBuilder
         return played ? MarkPlayedEvent : MarkUnplayedEvent;
     }
 
+    /// <summary>
+    /// Keeps a pause or unpause only when the paused state really changed; a repeat becomes
+    /// progress. A start resets the key to playing.
+    /// </summary>
+    /// <param name="eventName">The event name from <see cref="PlaybackEventName"/>.</param>
+    /// <param name="key">The throttle key.</param>
+    /// <param name="throttle">The per-key state.</param>
+    /// <returns>The event name to send.</returns>
+    public static string ResolvePauseState(string eventName, string key, ProgressThrottle throttle)
+    {
+        switch (eventName)
+        {
+            case "playback.start":
+                throttle.PauseStateChanged(key, false);
+                return eventName;
+            case "playback.pause":
+            case "playback.unpause":
+                return throttle.PauseStateChanged(key, eventName == "playback.pause") ? eventName : "playback.progress";
+            default:
+                return eventName;
+        }
+    }
+
     /// <summary>Whether a playback event name is throttled progress.</summary>
     /// <param name="eventName">The webhook event name.</param>
     /// <returns>True for <c>playback.progress</c>.</returns>

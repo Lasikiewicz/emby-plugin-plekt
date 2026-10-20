@@ -12,6 +12,24 @@ public sealed class ProgressThrottle
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastSent = new();
+    private readonly ConcurrentDictionary<string, bool> _paused = new();
+
+    /// <summary>
+    /// Records the paused state for a key and returns whether it changed.
+    /// </summary>
+    /// <param name="key">The throttle key.</param>
+    /// <param name="paused">The reported paused state.</param>
+    /// <returns>True when the state differs from the last one recorded (an unknown key counts as playing).</returns>
+    /// <remarks>
+    /// Emby's automatic progress reports repeat the last client event name, so every second
+    /// after an unpause arrives as another "Unpause". Only a real change is a pause or unpause.
+    /// </remarks>
+    public bool PauseStateChanged(string key, bool paused)
+    {
+        var previous = _paused.TryGetValue(key, out var value) && value;
+        _paused[key] = paused;
+        return previous != paused;
+    }
 
     /// <summary>Builds the throttle key.</summary>
     /// <param name="playSessionId">The play session id.</param>
@@ -42,5 +60,9 @@ public sealed class ProgressThrottle
 
     /// <summary>Forgets a key when its playback stops.</summary>
     /// <param name="key">The throttle key.</param>
-    public void Forget(string key) => _lastSent.TryRemove(key, out _);
+    public void Forget(string key)
+    {
+        _lastSent.TryRemove(key, out _);
+        _paused.TryRemove(key, out _);
+    }
 }
