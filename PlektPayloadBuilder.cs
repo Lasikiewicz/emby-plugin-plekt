@@ -101,6 +101,12 @@ public static class PlektPayloadBuilder
     public const string MarkUnplayedEvent = "item.markunplayed";
 
     /// <summary>
+    /// Gets this plugin's version, sent with every event so Plekt can tell when a newer plugin release exists.
+    /// </summary>
+    public static string PluginVersion { get; } =
+        typeof(PlektPayloadBuilder).Assembly.GetName().Version?.ToString() ?? string.Empty;
+
+    /// <summary>
     /// Returns the webhook event name for a session manager playback event.
     /// </summary>
     /// <param name="kind">The session manager event.</param>
@@ -290,6 +296,7 @@ public static class PlektPayloadBuilder
                 ["Name"] = user.Name,
             },
             ["Item"] = itemData,
+            ["PluginVersion"] = PluginVersion,
         };
 
         if (libraryContext is not null)

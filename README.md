@@ -42,6 +42,8 @@ Item ids are Emby's numeric ids and user ids are the id without dashes, the same
 
 Starting with **v0.1.1**, payloads also include an optional versioned `LibraryContext` object (`Version: 1`, `ServerId`, `ItemId`, `LibraryId`, `LibraryIds`, `LibraryName`, `CollectionType`, `ResolutionStatus`) and `Server.Id`, resolved from Emby's `ILibraryManager.GetCollectionFolders` API with short-lived caching and cache invalidation on library changes. This lets Plekt enforce its monitored-library selection without an extra API lookup per event. Library selection stays centralized in Plekt (**Settings > Media Servers**); the plugin does not keep a separate library filter. Older Plekt servers safely ignore the extra fields, and newer Plekt servers fall back to Emby's `/Items/{id}/Ancestors` API for older plugin builds or Emby's built-in webhook.
 
+Starting with **v0.1.2**, every payload also includes `PluginVersion`, the plugin's own version (for example `0.1.2.0`), so Plekt can tell you when a newer plugin release is available. Older Plekt servers ignore it.
+
 Delivery is best-effort: one request at a time in event order, a 5-second timeout, and no retry. If Plekt is unreachable, the first failure is logged as a warning and later ones at debug level until delivery recovers. Plekt's scheduled Emby sync remains the catch-up path. Logs never include the webhook address or its token.
 
 ## Build

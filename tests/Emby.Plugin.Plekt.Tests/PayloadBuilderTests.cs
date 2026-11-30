@@ -96,6 +96,7 @@ public class PayloadBuilderTests
             Samples.Details(position: 500, runtime: 69_600_000_000), Samples.Now));
 
         Assert.Equal("playback.start", (string?)p["Event"]);
+        Assert.Equal(typeof(PlektPayloadBuilder).Assembly.GetName().Version!.ToString(), (string?)p["PluginVersion"]);
         Assert.Equal("40945", (string?)p["Item"]!["Id"]);
         Assert.NotEqual(movie.Id.ToString("N"), (string?)p["Item"]!["Id"]);
         Assert.NotEqual(movie.Id.ToString(), (string?)p["Item"]!["Id"]);
@@ -263,6 +264,7 @@ public class PayloadBuilderTests
         var dict = PlektPayloadBuilder.BuildUserData("item.markplayed", Samples.Movie(), null, Samples.User(), data, Samples.Now);
         var p = Json(dict);
         Assert.Equal("item.markplayed", (string?)p["Event"]);
+        Assert.Equal("0.1.2.0", (string?)p["PluginVersion"]);
         Assert.False(((JsonObject)p).ContainsKey("Session"));
         Assert.False(((JsonObject)p).ContainsKey("PlaybackInfo"));
         var ud = p["Item"]!["UserData"]!;
