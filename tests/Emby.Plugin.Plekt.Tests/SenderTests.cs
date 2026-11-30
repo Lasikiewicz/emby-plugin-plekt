@@ -135,6 +135,23 @@ public class SenderTests
         AssertNoLeak(log, ValidUrl);
     }
 
+    [Fact]
+    public async Task Additional_Addresses_Are_Deduplicated_And_Failure_Does_Not_Block_Other_Destinations()
+    {
+        var log = new FakeLogger();
+        var handler = new FakeHandler { Throw = n => n == 0 };
+        var other = "https://plekt.example.test/u/other/api/webhook?token=other";
+        using var sender = new PlektWebhookSender(log, new FakeJson(), () => ValidUrl, handler,
+            () => $"abc|{other}; abc|{ValidUrl}; invalid; abc|{other}; different|https://other.example.test");
+        var payload = Payload(1);
+        payload["User"] = new Dictionary<string, object?> { ["Id"] = "abc" };
+        await sender.Enqueue(payload);
+        Assert.Equal(2, handler.Uris.Count);
+        Assert.Equal(ValidUrl, handler.Uris[0].ToString());
+        Assert.Equal(other, handler.Uris[1].ToString());
+        AssertNoLeak(log, ValidUrl, other);
+    }
+
     private sealed class ThrowingValue
     {
         public int Boom => throw new InvalidOperationException("nope " + ValidUrl);

@@ -22,6 +22,8 @@ Each release includes `Emby.Plugin.Plekt.dll.sha256`. To verify a download in Po
 
 Open **Settings > Plugins > Plekt** in Emby and paste **Plekt webhook address**: the complete address from **Plekt > Settings > Media Servers > Webhooks**, including its token. Emby must be able to reach the host in that address. In Docker, `localhost` means Emby's own container, not Plekt's.
 
+To send other people's activity to their own Plekt accounts, first connect each person's Plekt account to their Emby user. Then, on the plugin settings page, choose that person in **Additional user 1** and paste the complete webhook address from their Plekt account into **Additional user 1 webhook address**. Up to five additional users are supported. Each additional address receives only its own user's events; the main address keeps its existing behavior. Keep these addresses private: they contain webhook tokens.
+
 If an Emby webhook under **Settings > Notifications** already posts to the same Plekt server, turn it off. Otherwise every event arrives twice.
 
 Play and pause a movie or episode, then check Plekt's **Sync Activity** for incoming Emby events. If none arrive, confirm the saved address includes its token and is reachable from Emby. Delivery failures appear in Emby's server log without exposing the address or token.
@@ -37,6 +39,8 @@ The plugin posts the same JSON shape as Emby's built-in webhook to Plekt's exist
 - `item.markplayed` and `item.markunplayed`, only when the played flag is explicitly toggled. Playback's own user data saves are not sent.
 
 Item ids are Emby's numeric ids and user ids are the id without dashes, the same form Emby's API uses, so Plekt recognises changes it made itself.
+
+Starting with **v0.1.1**, payloads also include an optional versioned `LibraryContext` object (`Version: 1`, `ServerId`, `ItemId`, `LibraryId`, `LibraryIds`, `LibraryName`, `CollectionType`, `ResolutionStatus`) and `Server.Id`, resolved from Emby's `ILibraryManager.GetCollectionFolders` API with short-lived caching and cache invalidation on library changes. This lets Plekt enforce its monitored-library selection without an extra API lookup per event. Library selection stays centralized in Plekt (**Settings > Media Servers**); the plugin does not keep a separate library filter. Older Plekt servers safely ignore the extra fields, and newer Plekt servers fall back to Emby's `/Items/{id}/Ancestors` API for older plugin builds or Emby's built-in webhook.
 
 Delivery is best-effort: one request at a time in event order, a 5-second timeout, and no retry. If Plekt is unreachable, the first failure is logged as a warning and later ones at debug level until delivery recovers. Plekt's scheduled Emby sync remains the catch-up path. Logs never include the webhook address or its token.
 

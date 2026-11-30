@@ -53,6 +53,37 @@ public sealed class PlaybackDetails
 }
 
 /// <summary>
+/// Versioned library root attribution resolved from Emby's library manager so
+/// Plekt can enforce explicit library selection without an extra API lookup.
+/// </summary>
+public sealed class LibraryContextDetails
+{
+    /// <summary>Schema version of the library context payload.</summary>
+    public int Version { get; set; } = 1;
+
+    /// <summary>Emby server identity (<c>IServerApplicationHost.SystemId</c>).</summary>
+    public string? ServerId { get; set; }
+
+    /// <summary>Native Emby item ID the resolution applies to.</summary>
+    public string? ItemId { get; set; }
+
+    /// <summary>Primary resolved native library root ID, if unique.</summary>
+    public string? LibraryId { get; set; }
+
+    /// <summary>All resolved native library root IDs for the item.</summary>
+    public IReadOnlyList<string> LibraryIds { get; set; } = Array.Empty<string>();
+
+    /// <summary>Descriptive library name (never used for authorization).</summary>
+    public string? LibraryName { get; set; }
+
+    /// <summary>Descriptive library collection type, if any.</summary>
+    public string? CollectionType { get; set; }
+
+    /// <summary>Explicit resolution status: <c>resolved</c>, <c>ambiguous</c>, or <c>unresolved</c>.</summary>
+    public string ResolutionStatus { get; set; } = "unresolved";
+}
+
+/// <summary>
 /// Builds payloads in the shape of Emby's built-in webhook, which Plekt's
 /// <c>parseEmbyWebhook</c> already reads.
 /// </summary>
@@ -153,6 +184,7 @@ public static class PlektPayloadBuilder
     /// <param name="user">The user the event applies to.</param>
     /// <param name="playback">The playback values.</param>
     /// <param name="now">The send time.</param>
+    /// <param name="libraryContext">Optional versioned library root attribution.</param>
     /// <returns>The payload.</returns>
     public static Dictionary<string, object?> BuildPlayback(
         string eventName,
@@ -160,9 +192,10 @@ public static class PlektPayloadBuilder
         BaseItem? series,
         User user,
         PlaybackDetails playback,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        LibraryContextDetails? libraryContext = null)
     {
-        var payload = CreatePayload(eventName, item, series, user, now);
+        var payload = CreatePayload(eventName, item, series, user, now, libraryContext);
         payload["Session"] = new Dictionary<string, object?>
         {
             ["Id"] = playback.SessionId,
@@ -193,6 +226,7 @@ public static class PlektPayloadBuilder
     /// <param name="user">The user whose watched flag changed.</param>
     /// <param name="userData">The saved user data.</param>
     /// <param name="now">The send time.</param>
+    /// <param name="libraryContext">Optional versioned library root attribution.</param>
     /// <returns>The payload.</returns>
     public static Dictionary<string, object?> BuildUserData(
         string eventName,
@@ -200,9 +234,10 @@ public static class PlektPayloadBuilder
         BaseItem? series,
         User user,
         UserItemData userData,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        LibraryContextDetails? libraryContext = null)
     {
-        var payload = CreatePayload(eventName, item, series, user, now);
+        var payload = CreatePayload(eventName, item, series, user, now, libraryContext);
         var itemData = (Dictionary<string, object?>)payload["Item"]!;
 
         // Plekt dates a mark-played watch from LastPlayedDate, not from the arrival time.
@@ -215,7 +250,13 @@ public static class PlektPayloadBuilder
         return payload;
     }
 
-    private static Dictionary<string, object?> CreatePayload(string eventName, BaseItem item, BaseItem? series, User user, DateTimeOffset now)
+    private static Dictionary<string, object?> CreatePayload(
+        string eventName,
+        BaseItem item,
+        BaseItem? series,
+        User user,
+        DateTimeOffset now,
+        LibraryContextDetails? libraryContext)
     {
         var itemData = new Dictionary<string, object?>
         {
@@ -239,7 +280,7 @@ public static class PlektPayloadBuilder
             itemData["SeriesProviderIds"] = series is null ? null : ProviderIds(series.ProviderIds);
         }
 
-        return new Dictionary<string, object?>
+        var payload = new Dictionary<string, object?>
         {
             ["Event"] = eventName,
             ["Date"] = IsoDate(now),
@@ -250,6 +291,27 @@ public static class PlektPayloadBuilder
             },
             ["Item"] = itemData,
         };
+
+        if (libraryContext is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(libraryContext.ServerId))
+            {
+                payload["Server"] = new Dictionary<string, object?> { ["Id"] = libraryContext.ServerId };
+            }
+            payload["LibraryContext"] = new Dictionary<string, object?>
+            {
+                ["Version"] = libraryContext.Version,
+                ["ServerId"] = libraryContext.ServerId,
+                ["ItemId"] = libraryContext.ItemId ?? ItemId(item),
+                ["LibraryId"] = libraryContext.LibraryId,
+                ["LibraryIds"] = libraryContext.LibraryIds,
+                ["LibraryName"] = libraryContext.LibraryName,
+                ["CollectionType"] = libraryContext.CollectionType,
+                ["ResolutionStatus"] = libraryContext.ResolutionStatus,
+            };
+        }
+
+        return payload;
     }
 
     private static Dictionary<string, string> ProviderIds(IDictionary<string, string>? providerIds)

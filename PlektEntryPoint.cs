@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
@@ -17,21 +18,35 @@ public sealed class PlektEntryPoint : IServerEntryPoint
 {
     private readonly ISessionManager _sessionManager;
     private readonly IUserDataManager _userDataManager;
+    private readonly ILibraryManager _libraryManager;
     private readonly ILogger _logger;
     private readonly PlektWebhookSender _sender;
     private readonly ProgressThrottle _throttle = new();
+    private readonly LibraryContextResolver _libraryContextResolver;
 
     /// <summary>Initializes a new instance of the <see cref="PlektEntryPoint"/> class.</summary>
     /// <param name="sessionManager">Emby's session manager.</param>
     /// <param name="userDataManager">Emby's user data manager.</param>
+    /// <param name="libraryManager">Emby's library manager for resolving library roots.</param>
+    /// <param name="applicationHost">Emby's server host for reading the stable server ID.</param>
     /// <param name="logManager">Emby's log manager.</param>
     /// <param name="jsonSerializer">Emby's JSON serializer.</param>
-    public PlektEntryPoint(ISessionManager sessionManager, IUserDataManager userDataManager, ILogManager logManager, IJsonSerializer jsonSerializer)
+    public PlektEntryPoint(
+        ISessionManager sessionManager,
+        IUserDataManager userDataManager,
+        ILibraryManager libraryManager,
+        IServerApplicationHost applicationHost,
+        ILogManager logManager,
+        IJsonSerializer jsonSerializer)
     {
         _sessionManager = sessionManager;
         _userDataManager = userDataManager;
+        _libraryManager = libraryManager;
         _logger = logManager.GetLogger("Plekt");
-        _sender = new PlektWebhookSender(_logger, jsonSerializer, () => Plugin.Instance?.WebhookUrl ?? string.Empty);
+        _sender = new PlektWebhookSender(_logger, jsonSerializer, () => Plugin.Instance?.WebhookUrl ?? string.Empty, additionalWebhookUrls: () => Plugin.Instance?.AdditionalWebhookUrls ?? string.Empty);
+        _libraryContextResolver = new LibraryContextResolver(
+            item => _libraryManager.GetCollectionFolders(item),
+            () => applicationHost.SystemId);
     }
 
     /// <inheritdoc />
@@ -41,6 +56,8 @@ public sealed class PlektEntryPoint : IServerEntryPoint
         _sessionManager.PlaybackProgress += OnPlaybackProgress;
         _sessionManager.PlaybackStopped += OnPlaybackStopped;
         _userDataManager.UserDataSaved += OnUserDataSaved;
+        _libraryManager.ItemUpdated += OnLibraryItemChanged;
+        _libraryManager.ItemRemoved += OnLibraryItemChanged;
     }
 
     /// <inheritdoc />
@@ -50,8 +67,12 @@ public sealed class PlektEntryPoint : IServerEntryPoint
         _sessionManager.PlaybackProgress -= OnPlaybackProgress;
         _sessionManager.PlaybackStopped -= OnPlaybackStopped;
         _userDataManager.UserDataSaved -= OnUserDataSaved;
+        _libraryManager.ItemUpdated -= OnLibraryItemChanged;
+        _libraryManager.ItemRemoved -= OnLibraryItemChanged;
         _sender.Dispose();
     }
+
+    private void OnLibraryItemChanged(object? sender, ItemChangeEventArgs e) => Guard(() => _libraryContextResolver.Invalidate(e.Item));
 
     private void OnPlaybackStart(object? sender, PlaybackProgressEventArgs e) => Guard(() => SendPlayback(PlaybackEventKind.Start, e, null));
 
@@ -65,7 +86,8 @@ public sealed class PlektEntryPoint : IServerEntryPoint
         var eventName = PlektPayloadBuilder.UserDataEventName(e.SaveReason, e.UserData.Played);
         if (eventName is null) return;
 
-        var payload = PlektPayloadBuilder.BuildUserData(eventName, e.Item, SeriesOf(e.Item), e.User, e.UserData, DateTimeOffset.UtcNow);
+        var libraryContext = ResolveLibraryContext(e.Item);
+        var payload = PlektPayloadBuilder.BuildUserData(eventName, e.Item, SeriesOf(e.Item), e.User, e.UserData, DateTimeOffset.UtcNow, libraryContext);
         _sender.Enqueue(payload, $"Plekt watched-state change sent ({eventName}, item {PlektPayloadBuilder.ItemId(e.Item)}, save reason {e.SaveReason})");
     });
 
@@ -89,6 +111,7 @@ public sealed class PlektEntryPoint : IServerEntryPoint
 
         var itemId = PlektPayloadBuilder.ItemId(e.Item);
         var series = SeriesOf(e.Item);
+        var libraryContext = ResolveLibraryContext(e.Item);
         foreach (var user in e.Users.Where(u => u is not null))
         {
             // Progress repeats every few seconds per session, so it is throttled. Start, pause,
@@ -98,9 +121,11 @@ public sealed class PlektEntryPoint : IServerEntryPoint
             if (PlektPayloadBuilder.IsThrottledProgress(userEvent) && !_throttle.ShouldSend(key, DateTimeOffset.UtcNow)) continue;
             if (kind == PlaybackEventKind.Stop) _throttle.Forget(key);
 
-            _sender.Enqueue(PlektPayloadBuilder.BuildPlayback(userEvent, e.Item, series, user, playback, DateTimeOffset.UtcNow));
+            _sender.Enqueue(PlektPayloadBuilder.BuildPlayback(userEvent, e.Item, series, user, playback, DateTimeOffset.UtcNow, libraryContext));
         }
     }
+
+    private LibraryContextDetails ResolveLibraryContext(BaseItem item) => _libraryContextResolver.Resolve(item);
 
     private BaseItem? SeriesOf(BaseItem item)
     {

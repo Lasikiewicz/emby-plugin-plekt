@@ -157,6 +157,58 @@ public class PayloadBuilderTests
     }
 
     [Fact]
+    public void BuildPlayback_Includes_Versioned_LibraryContext_And_ServerId_When_Provided()
+    {
+        var context = new LibraryContextDetails
+        {
+            Version = 1,
+            ServerId = "emby-srv-1",
+            ItemId = "40945",
+            LibraryId = "3",
+            LibraryIds = new[] { "3" },
+            LibraryName = "Movies",
+            CollectionType = "movies",
+            ResolutionStatus = "resolved",
+        };
+        var p = Json(PlektPayloadBuilder.BuildPlayback("playback.start", Samples.Movie(), null, Samples.User(),
+            Samples.Details(), Samples.Now, context));
+
+        Assert.Equal("emby-srv-1", (string?)p["Server"]!["Id"]);
+        var lc = p["LibraryContext"]!;
+        Assert.Equal(1, (int?)lc["Version"]);
+        Assert.Equal("emby-srv-1", (string?)lc["ServerId"]);
+        Assert.Equal("40945", (string?)lc["ItemId"]);
+        Assert.Equal("3", (string?)lc["LibraryId"]);
+        Assert.Equal("Movies", (string?)lc["LibraryName"]);
+        Assert.Equal("movies", (string?)lc["CollectionType"]);
+        Assert.Equal("resolved", (string?)lc["ResolutionStatus"]);
+    }
+
+    [Fact]
+    public void BuildUserData_Includes_Unresolved_LibraryContext_Without_Guessing()
+    {
+        var context = new LibraryContextDetails
+        {
+            Version = 1,
+            ServerId = "emby-srv-1",
+            ItemId = "51234",
+            ResolutionStatus = "unresolved",
+        };
+        var p = Json(PlektPayloadBuilder.BuildUserData(
+            PlektPayloadBuilder.MarkPlayedEvent,
+            Samples.Episode(),
+            Samples.Series(),
+            Samples.User(),
+            new UserItemData { Played = true },
+            Samples.Now,
+            context));
+
+        var lc = p["LibraryContext"]!;
+        Assert.Equal("unresolved", (string?)lc["ResolutionStatus"]);
+        Assert.Null(lc["LibraryId"]);
+    }
+
+    [Fact]
     public void BuildPlayback_Episode_Without_Series_Uses_Own_SeriesId()
     {
         var p = Json(PlektPayloadBuilder.BuildPlayback("playback.start", Samples.Episode(), null, Samples.User(),
