@@ -33,6 +33,7 @@ public sealed class PlektWebhookSender : IDisposable
     private string? _lastAddressWarning;
     private readonly HashSet<string> _failing = new(StringComparer.Ordinal);
     private bool _queueFullWarned;
+    private bool _noAddressLogged;
 
     /// <summary>Initializes a new instance of the <see cref="PlektWebhookSender"/> class.</summary>
     /// <param name="logger">Emby logger.</param>
@@ -118,9 +119,21 @@ public sealed class PlektWebhookSender : IDisposable
         Uri? endpoint = null;
         if (address.Length == 0)
         {
-            problem = "Plekt webhook address is not set; no events are sent. Paste it in the Plekt plugin settings.";
+            // No address is a valid setup: users' own Plekt can still read their events from the
+            // plugin. Say so once per plugin load, not once per event.
+            lock (_queueLock)
+            {
+                if (!_noAddressLogged)
+                {
+                    _noAddressLogged = true;
+                    _logger.Info("Plekt webhook address is not set; no webhooks are sent. Users' own Plekt can still read their events from the plugin.");
+                }
+                _lastAddressWarning = null;
+            }
+            return null;
         }
-        else if (!Uri.TryCreate(address, UriKind.Absolute, out endpoint)
+
+        if (!Uri.TryCreate(address, UriKind.Absolute, out endpoint)
             || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
         {
             endpoint = null;

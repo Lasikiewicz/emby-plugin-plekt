@@ -264,7 +264,7 @@ public class PayloadBuilderTests
         var dict = PlektPayloadBuilder.BuildUserData("item.markplayed", Samples.Movie(), null, Samples.User(), data, Samples.Now);
         var p = Json(dict);
         Assert.Equal("item.markplayed", (string?)p["Event"]);
-        Assert.Equal("0.1.2.0", (string?)p["PluginVersion"]);
+        Assert.Equal("0.1.3.0", (string?)p["PluginVersion"]);
         Assert.False(((JsonObject)p).ContainsKey("Session"));
         Assert.False(((JsonObject)p).ContainsKey("PlaybackInfo"));
         var ud = p["Item"]!["UserData"]!;

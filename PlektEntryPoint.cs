@@ -21,6 +21,7 @@ public sealed class PlektEntryPoint : IServerEntryPoint
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger _logger;
     private readonly PlektWebhookSender _sender;
+    private readonly PlektEventPipeline _pipeline;
     private readonly ProgressThrottle _throttle = new();
     private readonly LibraryContextResolver _libraryContextResolver;
 
@@ -44,6 +45,7 @@ public sealed class PlektEntryPoint : IServerEntryPoint
         _libraryManager = libraryManager;
         _logger = logManager.GetLogger("Plekt");
         _sender = new PlektWebhookSender(_logger, jsonSerializer, () => Plugin.Instance?.WebhookUrl ?? string.Empty, additionalWebhookUrls: () => Plugin.Instance?.AdditionalWebhookUrls ?? string.Empty);
+        _pipeline = new PlektEventPipeline(PlektEventFeed.Shared, _sender, _logger);
         _libraryContextResolver = new LibraryContextResolver(
             item => _libraryManager.GetCollectionFolders(item),
             () => applicationHost.SystemId);
@@ -88,7 +90,7 @@ public sealed class PlektEntryPoint : IServerEntryPoint
 
         var libraryContext = ResolveLibraryContext(e.Item);
         var payload = PlektPayloadBuilder.BuildUserData(eventName, e.Item, SeriesOf(e.Item), e.User, e.UserData, DateTimeOffset.UtcNow, libraryContext);
-        _sender.Enqueue(payload, $"Plekt watched-state change sent ({eventName}, item {PlektPayloadBuilder.ItemId(e.Item)}, save reason {e.SaveReason})");
+        _pipeline.Publish(payload, $"Plekt watched-state change sent ({eventName}, item {PlektPayloadBuilder.ItemId(e.Item)}, save reason {e.SaveReason})");
     });
 
     private void SendPlayback(PlaybackEventKind kind, PlaybackProgressEventArgs e, bool? playedToCompletion)
@@ -121,7 +123,7 @@ public sealed class PlektEntryPoint : IServerEntryPoint
             if (PlektPayloadBuilder.IsThrottledProgress(userEvent) && !_throttle.ShouldSend(key, DateTimeOffset.UtcNow)) continue;
             if (kind == PlaybackEventKind.Stop) _throttle.Forget(key);
 
-            _sender.Enqueue(PlektPayloadBuilder.BuildPlayback(userEvent, e.Item, series, user, playback, DateTimeOffset.UtcNow, libraryContext));
+            _pipeline.Publish(PlektPayloadBuilder.BuildPlayback(userEvent, e.Item, series, user, playback, DateTimeOffset.UtcNow, libraryContext));
         }
     }
 

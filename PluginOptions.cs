@@ -31,9 +31,18 @@ public sealed class PluginOptions : EditableOptionsBase
     /// Gets or sets the complete webhook address copied from Plekt.
     /// </summary>
     [DisplayName("Plekt webhook address")]
-    [Description("Paste the complete address from Plekt > Settings > Media Servers > Webhooks, including its token. "
-        + "Emby must be able to reach the host in the address.")]
+    [Description("Optional. Paste the complete address from Plekt > Settings > Media Servers > Webhooks, including its token. "
+        + "Emby must be able to reach the host in the address. You can leave it empty; people's own Plekt can still read their events (see the next setting).")]
     public string WebhookUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets whether each Emby user's own Plekt may read that user's events from the plugin.
+    /// </summary>
+    [DisplayName("Let users' own Plekt read their playback events")]
+    [Description("People you share this server with can connect their own Plekt with their own Emby sign-in "
+        + "and get their playback and watched changes quickly, with no webhook address to set up. "
+        + "Each person can read only their own events. Turn this off to stop it.")]
+    public bool EnableUserEventFeed { get; set; } = true;
 
     /// <summary>Gets or sets the Emby users offered in the additional user selectors.</summary>
     [Browsable(false)]
@@ -140,18 +149,31 @@ public sealed class PluginOptions : EditableOptionsBase
             : $"The webhook address for additional user {row} must be a complete http or https address copied from Plekt.";
     }
 
-    /// <inheritdoc />
-    protected override void Validate(ValidationContext context)
+    /// <summary>
+    /// Returns every problem that stops the settings from saving. An empty webhook address is
+    /// allowed: users' own Plekt can still read their events from the plugin.
+    /// </summary>
+    /// <returns>Field name and message pairs; empty when the settings can be saved.</returns>
+    public IReadOnlyList<(string Field, string Message)> GetValidationErrors()
     {
-        base.Validate(context);
+        var errors = new List<(string Field, string Message)>();
         var pairs = GetAdditionalPairs();
         for (var i = 0; i < pairs.Count; i++)
         {
             var message = ValidateAdditionalRow(i + 1, pairs[i].UserId, pairs[i].Url);
-            if (message is not null)
-            {
-                context.AddValidationError("AdditionalWebhookUrl" + (i + 1), message);
-            }
+            if (message is not null) errors.Add(("AdditionalWebhookUrl" + (i + 1), message));
+        }
+
+        return errors;
+    }
+
+    /// <inheritdoc />
+    protected override void Validate(ValidationContext context)
+    {
+        base.Validate(context);
+        foreach (var (field, message) in GetValidationErrors())
+        {
+            context.AddValidationError(field, message);
         }
     }
 

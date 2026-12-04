@@ -23,6 +23,7 @@ public sealed class Plugin : BasePluginSimpleUI<PluginOptions>, IHasThumbImage
     private string? _webhookUrl;
     private readonly IApplicationHost _applicationHost;
     private string? _additionalWebhookUrls;
+    private bool? _userEventFeedEnabled;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Plugin"/> class.
@@ -57,6 +58,9 @@ public sealed class Plugin : BasePluginSimpleUI<PluginOptions>, IHasThumbImage
     /// <summary>Gets the additional webhook addresses.</summary>
     public string AdditionalWebhookUrls => _additionalWebhookUrls ??= GetOptions()?.BuildAdditionalWebhookUrls() ?? string.Empty;
 
+    /// <summary>Gets whether users' own Plekt may read their events from the plugin. On unless the owner turned it off.</summary>
+    public bool UserEventFeedEnabled => _userEventFeedEnabled ??= GetOptions()?.EnableUserEventFeed ?? true;
+
     /// <inheritdoc />
     public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
@@ -90,5 +94,6 @@ public sealed class Plugin : BasePluginSimpleUI<PluginOptions>, IHasThumbImage
         base.OnOptionsSaved(options);
         _webhookUrl = options?.WebhookUrl?.Trim() ?? string.Empty;
         _additionalWebhookUrls = options?.BuildAdditionalWebhookUrls() ?? string.Empty;
+        _userEventFeedEnabled = options?.EnableUserEventFeed ?? true;
     }
 }

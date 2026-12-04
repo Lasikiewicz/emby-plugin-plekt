@@ -23,14 +23,32 @@ public class SenderTests
     }
 
     [Fact]
-    public async Task Empty_Address_Posts_Nothing_And_Warns_Once()
+    public async Task Empty_Address_Posts_Nothing_And_Logs_Once_Without_A_Warning()
     {
         var log = new FakeLogger();
         var handler = new FakeHandler();
         using var sender = new PlektWebhookSender(log, new FakeJson(), () => "", handler);
         for (var i = 0; i < 5; i++) await sender.Enqueue(Payload(i));
         Assert.Empty(handler.Bodies);
-        Assert.Single(log.Messages(LogSeverity.Warn));
+        Assert.Empty(log.Messages(LogSeverity.Warn));
+        Assert.Single(log.Messages(LogSeverity.Info));
+    }
+
+    [Fact]
+    public async Task Missing_Address_Is_Logged_At_Most_Once_Per_Load()
+    {
+        var log = new FakeLogger();
+        var handler = new FakeHandler();
+        var address = "";
+        using var sender = new PlektWebhookSender(log, new FakeJson(), () => address, handler);
+        await sender.Enqueue(Payload(1));
+        address = ValidUrl;
+        await sender.Enqueue(Payload(2));
+        address = "";
+        for (var i = 0; i < 5; i++) await sender.Enqueue(Payload(i));
+        Assert.Single(handler.Bodies);
+        Assert.Single(log.Messages(LogSeverity.Info), m => m.Contains("not set"));
+        Assert.Empty(log.Messages(LogSeverity.Warn));
     }
 
     [Fact]
@@ -42,7 +60,8 @@ public class SenderTests
         await sender.Enqueue(Payload(1));
         await sender.Enqueue(Payload(2));
         Assert.Empty(handler.Bodies);
-        Assert.Single(log.Messages(LogSeverity.Warn));
+        Assert.Empty(log.Messages(LogSeverity.Warn));
+        Assert.Single(log.Messages(LogSeverity.Info));
     }
 
     [Fact]
