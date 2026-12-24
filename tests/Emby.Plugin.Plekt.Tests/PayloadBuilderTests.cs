@@ -155,6 +155,19 @@ public class PayloadBuilderTests
         Assert.Equal("371980", (string?)item["SeriesProviderIds"]!["Tvdb"]);
         Assert.Equal("95396", (string?)item["SeriesProviderIds"]!["Tmdb"]);
         Assert.Equal("11767183", (string?)item["ProviderIds"]!["Tvdb"]);
+        Assert.False(((JsonObject)item).ContainsKey("IndexNumberEnd"));
+    }
+
+    [Fact]
+    public void BuildPlayback_MultiEpisode_Includes_IndexNumberEnd_When_Present()
+    {
+        var ep = Samples.Episode();
+        ep.IndexNumberEnd = 4;
+        var p = Json(PlektPayloadBuilder.BuildPlayback("playback.stop", ep, Samples.Series(), Samples.User(),
+            Samples.Details(), Samples.Now));
+        var item = p["Item"]!;
+        Assert.Equal(3, (int?)item["IndexNumber"]);
+        Assert.Equal(4, (int?)item["IndexNumberEnd"]);
     }
 
     [Fact]

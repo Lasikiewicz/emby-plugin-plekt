@@ -284,6 +284,10 @@ public static class PlektPayloadBuilder
             itemData["SeriesId"] = seriesId > 0 ? seriesId.ToString(CultureInfo.InvariantCulture) : null;
             itemData["SeriesName"] = series?.Name ?? episode.SeriesName;
             itemData["SeriesProviderIds"] = series is null ? null : ProviderIds(series.ProviderIds);
+            if (episode.IndexNumberEnd.HasValue)
+            {
+                itemData["IndexNumberEnd"] = episode.IndexNumberEnd.Value;
+            }
         }
 
         var payload = new Dictionary<string, object?>
